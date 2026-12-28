@@ -135,3 +135,8 @@ any settlement.
 - A few footprints that PostGIS accepts are rejected by ES `geo_shape`. They stay searchable by `location`
   but have no `geometry` (2 in the reference run).
 - Changeset anomaly scoring (Algorithm 3 of the paper) is not included.
+
+## License
+
+The code is under the [MIT License](LICENSE). OpenStreetMap data is © OpenStreetMap contributors and
+stays under the [ODbL](https://opendatacommons.org/licenses/odbl/), including databases derived from it.
