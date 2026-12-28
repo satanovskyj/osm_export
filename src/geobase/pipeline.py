@@ -40,10 +40,10 @@ SELECT
     (SELECT count(*) FROM geo.microdistrict WHERE geom_source = 'derived') AS microdistricts_derived,
     (SELECT count(*) FROM geo.street) AS streets,
     (SELECT count(*) FROM geo.house) AS houses,
-    (SELECT count(*) FROM geo.house WHERE city_id IS NOT NULL) AS houses_in_city,
-    (SELECT count(*) FROM geo.house WHERE street_raw IS NOT NULL) AS houses_with_street_tag,
-    (SELECT count(*) FROM geo.house WHERE street_id IS NOT NULL) AS houses_with_street,
-    (SELECT count(*) FROM geo.house WHERE microdistrict_id IS NOT NULL) AS houses_in_microdistrict
+    (SELECT count(*) FROM geo.house WHERE microdistrict_id IS NOT NULL) AS houses_in_microdistrict,
+    (SELECT count(*) FROM dropped_house WHERE reason = 'no_street_tag') AS dropped_no_street_tag,
+    (SELECT count(*) FROM dropped_house WHERE reason = 'street_not_in_osm') AS dropped_street_not_in_osm,
+    (SELECT count(*) FROM dropped_house WHERE reason = 'outside_city') AS dropped_outside_city
 """
 
 
@@ -78,8 +78,6 @@ def build(conn: psycopg.Connection) -> dict:
     cur = conn.execute(STATS_SQL)
     stats = dict(zip([c.name for c in cur.description], cur.fetchone(), strict=True))
     houses = stats["houses"] or 1
-    stats["house_city_rate"] = round(stats["houses_in_city"] / houses, 4)
-    stats["house_street_rate"] = round(stats["houses_with_street"] / (stats["houses_with_street_tag"] or 1), 4)
     stats["house_microdistrict_rate"] = round(stats["houses_in_microdistrict"] / houses, 4)
     return stats
 

@@ -173,26 +173,25 @@ GROUP BY w.city_id, w.norm;
 ANALYZE geo.street;
 
 -- house ----------------------------------------------------------------------------
-INSERT INTO geo.house (house_id, housenumber, street_raw, place_raw, postcode, building, levels, center, footprint)
-SELECT geo.osm_ref(b.osm_id), btrim(b.housenumber), NULLIF(btrim(b.street), ''), NULLIF(btrim(b.addr_place), ''),
+INSERT INTO geo.house (house_id, housenumber, street_raw, postcode, building, levels, center, footprint)
+SELECT geo.osm_ref(b.osm_id), btrim(b.housenumber), NULLIF(btrim(b.street), ''),
        NULLIF(btrim(b.postcode), ''), b.building, b.levels, ST_PointOnSurface(g.geom), g.geom
 FROM osm.buildings b, geo.clean_polygon(b.geometry) g(geom)
-WHERE btrim(b.housenumber) <> '' AND NOT ST_IsEmpty(g.geom);
+WHERE b.housenumber ~ '\d' AND NOT ST_IsEmpty(g.geom);
 
 ANALYZE geo.house;
 
 -- an address node inside a building with the same address duplicates it
-INSERT INTO geo.house (house_id, housenumber, street_raw, place_raw, postcode, center)
-SELECT 'n' || p.osm_id, btrim(p.housenumber), NULLIF(btrim(p.street), ''), NULLIF(btrim(p.addr_place), ''),
+INSERT INTO geo.house (house_id, housenumber, street_raw, postcode, center)
+SELECT 'n' || p.osm_id, btrim(p.housenumber), NULLIF(btrim(p.street), ''),
        NULLIF(btrim(p.postcode), ''), p.geometry
 FROM osm.addr_points p
-WHERE btrim(p.housenumber) <> ''
+WHERE p.housenumber ~ '\d'
   AND NOT EXISTS (
       SELECT 1 FROM geo.house h
       WHERE ST_Intersects(h.footprint, p.geometry)
         AND lower(h.housenumber) = lower(btrim(p.housenumber))
-        AND COALESCE(h.street_raw, h.place_raw, '') =
-            COALESCE(NULLIF(btrim(p.street), ''), NULLIF(btrim(p.addr_place), ''), ''));
+        AND COALESCE(h.street_raw, '') = COALESCE(btrim(p.street), ''));
 
 ANALYZE geo.house;
 
@@ -205,10 +204,6 @@ UPDATE geo.house h
 SET region_id = c.region_id, district_id = c.district_id
 FROM geo.city c
 WHERE c.city_id = h.city_id;
-
-UPDATE geo.house
-SET region_id = geo.area_at('region', center), district_id = geo.area_at('district', center)
-WHERE city_id IS NULL;
 
 -- house -> street: same normalized name in the city; then same name without the
 -- street type (e.g. "Хрещатик" / "вулиця Хрещатик"); then a former name (old_name).
@@ -247,3 +242,13 @@ UPDATE geo.city c
 SET geom = ST_Multi(ST_Buffer(ST_ConvexHull(hs.pts)::geography, 100)::geometry)
 FROM (SELECT city_id, ST_Collect(center) AS pts, count(*) AS n FROM geo.house GROUP BY city_id) hs
 WHERE c.geom_source = 'derived' AND hs.city_id = c.city_id AND hs.n >= 3;
+
+-- a house without a street is not an address: drop it, but only after the hulls above used it
+CREATE TEMP TABLE dropped_house AS
+SELECT CASE WHEN city_id IS NULL THEN 'outside_city'
+            WHEN street_raw IS NULL THEN 'no_street_tag'
+            ELSE 'street_not_in_osm' END AS reason
+FROM geo.house WHERE street_id IS NULL;
+
+DELETE FROM geo.house WHERE street_id IS NULL;
+ALTER TABLE geo.house ALTER COLUMN street_id SET NOT NULL, ALTER COLUMN city_id SET NOT NULL;

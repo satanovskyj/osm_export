@@ -63,7 +63,7 @@ services:
       OSM_PBF_URL: ${OSM_PBF_URL:?set in .env}
       OSM_CLIP_BBOX: ${OSM_CLIP_BBOX:-}
       OSM_FORCE_DOWNLOAD: ${OSM_FORCE_DOWNLOAD:-false}
-    volumes: [./data:/data, imposm_cache:/cache]
+    volumes: [./data:/data, imposm_cache:/cache, ./docker/imposm/mapping.yml:/etc/imposm/mapping.yml:ro]
     depends_on: {db: {condition: service_healthy}}
 
   # stage 2 (geobase build) and stage 3 (geobase index)

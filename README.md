@@ -35,8 +35,8 @@ When OSM has no polygon, the geometry is derived and the row gets `geom_source =
 - **node-only settlements**: a 100 m buffer around the convex hull of their houses, or a 300 m disc if there are fewer than 3 houses.
 
 Houses link to streets by exact normalized name, then by core name with a compatible street type,
-then by `old_name`. The house parent is the nearest non-empty level, so a house outside any street
-hangs off its microdistrict, city, or district.
+then by `old_name`. Every house belongs to a street: buildings whose street is untagged, missing from
+the OSM roads or outside any settlement are dropped, and the build reports how many (`dropped_*`).
 
 ## Pipeline
 
@@ -117,18 +117,20 @@ OpenAPI docs are at `/docs`.
 ## Reference run
 
 Kyiv city bbox `30.23,50.21,30.83,50.59` from the Ukraine extract: build took 11 s, indexing 9 s,
-and produced 89 697 documents.
+and produced 86 493 documents.
 
 | regions | districts | cities | city districts | microdistricts | streets | houses |
 |---|---|---|---|---|---|---|
-| 2 | 6 | 95 (16 derived) | 10 | 70 (63 derived) | 6 234 | 83 280 |
+| 2 | 6 | 95 (16 derived) | 10 | 70 (63 derived) | 6 234 | 80 076 |
 
-98.96% of houses have a city and 98.34% have a street.
+Dropped houses: 1 778 without a street tag, 556 whose street is not among the OSM roads, 869 outside
+any settlement.
 
 ## Limitations
 
 - Full rebuild only; no replication or diff updates.
-- Houses in dacha areas outside any settlement get no city or street (about 1% in the reference run).
+- About 4% of numbered buildings are dropped because they have no resolvable street. Villages without
+  street names in OSM lose all their houses.
 - Derived geometries are approximations and are flagged with `geom_source = 'derived'`.
 - A few footprints that PostGIS accepts are rejected by ES `geo_shape`. They stay searchable by `location`
   but have no `geometry` (2 in the reference run).

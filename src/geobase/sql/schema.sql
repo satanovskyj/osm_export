@@ -85,7 +85,6 @@ CREATE TABLE geo.house (
     region_id        text REFERENCES geo.region,
     housenumber      text NOT NULL,
     street_raw       text,
-    place_raw        text,
     postcode         text,
     building         text,
     levels           integer,
@@ -218,14 +217,8 @@ SELECT 'street', s.street_id, s.name, s.name_en, NULLIF(s.old_names, '{}'), s.st
        s.center, ST_SimplifyPreserveTopology(s.geom, 0.00005)
 FROM geo.street s JOIN geo.city c USING (city_id)
 UNION ALL
-SELECT 'house', h.house_id, COALESCE(h.street_raw, h.place_raw), NULL, NULL, h.building, h.housenumber, h.postcode, NULL, 'osm',
-       CASE WHEN h.street_id IS NOT NULL THEN 'street'
-            WHEN h.microdistrict_id IS NOT NULL THEN 'microdistrict'
-            WHEN h.city_district_id IS NOT NULL THEN 'city_district'
-            WHEN h.city_id IS NOT NULL THEN 'city'
-            WHEN h.district_id IS NOT NULL THEN 'district'
-            WHEN h.region_id IS NOT NULL THEN 'region' END,
-       COALESCE(h.street_id, h.microdistrict_id, h.city_district_id, h.city_id, h.district_id, h.region_id),
+SELECT 'house', h.house_id, s.name, NULL, NULL, h.building, h.housenumber, h.postcode, NULL, 'osm',
+       'street', h.street_id,
        h.region_id, h.district_id, h.city_id, h.city_district_id, h.microdistrict_id, h.street_id,
        h.center, COALESCE(h.footprint, h.center)
-FROM geo.house h;
+FROM geo.house h JOIN geo.street s USING (street_id);

@@ -27,6 +27,8 @@ def test_house_document_keeps_tree():
 def test_query_uses_normalized_text():
     query = search_query("вул. Хрещатик 22", ["house"], "city:r2", None, None)
     bool_ = query["function_score"]["query"]["bool"]
-    assert bool_["should"][0]["match"]["label_norm"]["query"] == "vulitsia khreshchatik 22"
-    assert {"term": {"housenumber": {"value": "22", "boost": 3}}} in bool_["should"]
+    text = bool_["must"]["bool"]["should"]
+    assert text[0]["match"]["label_norm"]["query"] == "vulitsia khreshchatik 22"
+    assert text[-1]["bool"]["must"]["match"]["name_norm"]["query"] == "vulitsia khreshchatik"
+    assert bool_["should"] == [{"term": {"housenumber": {"value": "22", "boost": 3}}}]  # never matches alone
     assert {"term": {"ancestor_keys": "city:r2"}} in bool_["filter"]

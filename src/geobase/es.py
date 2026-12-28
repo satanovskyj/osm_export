@@ -112,8 +112,7 @@ def _document(row: dict[str, Any], names: dict[tuple[str, str], str]) -> dict[st
             ancestors[level] = {"id": ancestor_id, "name": names.get((level, ancestor_id))}
 
     if row["type"] == "house":
-        street = ancestors.get("street", {}).get("name") or row["name"]
-        name = f"{street} {row['housenumber']}" if street else row["housenumber"]
+        name = f"{ancestors['street']['name']} {row['housenumber']}"
     else:
         name = row["name"]
 
@@ -187,16 +186,21 @@ _HOUSENUMBER = re.compile(r"^\d+[\w/\-]*$")
 def search_query(q: str, types: list[str] | None, within: str | None,
                  lat: float | None, lon: float | None) -> dict[str, Any]:
     q_norm = eta(q)
-    numbers = [housenumber(t) for t in q.replace(",", " ").split() if _HOUSENUMBER.match(t)]
+    tokens = q.replace(",", " ").split()
+    numbers = [housenumber(t) for t in tokens if _HOUSENUMBER.match(t)]
+    text = eta(" ".join(t for t in tokens if not _HOUSENUMBER.match(t)))
     fuzzy = {"fuzziness": "AUTO", "prefix_length": 1, "minimum_should_match": "2<75%"}
-    should = [
+    matches = [
         {"match": {"label_norm": {"query": q_norm, "boost": 2, **fuzzy}}},
         {"match": {"label_norm.ac": {"query": q_norm, "operator": "and", "boost": 1.5}}},
         {"match": {"name_norm": {"query": q_norm, "boost": 1.5, **fuzzy}}},
         {"match": {"name": {"query": q, **fuzzy}}},
         {"match": {"aliases": {"query": q, "boost": 0.7, **fuzzy}}},
-        *({"term": {"housenumber": {"value": n, "boost": 3}}} for n in numbers),
     ]
+    if numbers and text:  # the street itself, in case it has no house with this number
+        matches.append({"bool": {"must": {"match": {"name_norm": {"query": text, "boost": 0.5, **fuzzy}}},
+                              "filter": {"term": {"type": "street"}}}})
+    should = [{"term": {"housenumber": {"value": n, "boost": 3}}} for n in numbers]
     filters = []
     if types:
         filters.append({"terms": {"type": types}})
@@ -213,7 +217,7 @@ def search_query(q: str, types: list[str] | None, within: str | None,
                           "weight": 2})
     return {
         "function_score": {
-            "query": {"bool": {"should": should, "minimum_should_match": 1, "filter": filters}},
+            "query": {"bool": {"must": {"bool": {"should": matches}}, "should": should, "filter": filters}},
             "functions": functions,
             "score_mode": "sum",
             "boost_mode": "multiply",

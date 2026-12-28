@@ -46,7 +46,7 @@ down:
 	$(COMPOSE) --profile jobs down
 
 import:
-	$(RUN) --build importer
+	$(RUN) importer
 
 build:
 	$(RUN) --build pipeline geobase build
