@@ -1,0 +1,98 @@
+# Address-relevant OSM objects (paper, Definition 1): addr:*, building=*, highway=*,
+# boundary=administrative, plus place=* for settlements and microdistricts.
+# Imposm stores relations with negative osm_id.
+
+tables:
+
+  admin:
+    type: polygon
+    columns:
+      - {name: osm_id,      type: id}
+      - {name: geometry,    type: validated_geometry}
+      - {name: name,        key: name,        type: string}
+      - {name: name_en,     key: "name:en",   type: string}
+      - {name: admin_level, key: admin_level, type: integer}
+      - {name: place,       key: place,       type: string}
+      - {name: katotth,     key: katotth,     type: string}
+      - {name: koatuu,      key: koatuu,      type: string}
+    mapping:
+      boundary: [administrative]
+    filters:
+      require:
+        admin_level: [__any__]
+        name: [__any__]
+
+  place_areas:
+    type: polygon
+    columns:
+      - {name: osm_id,     type: id}
+      - {name: geometry,   type: validated_geometry}
+      - {name: place,      type: mapping_value}
+      - {name: name,       key: name,       type: string}
+      - {name: name_en,    key: "name:en",  type: string}
+      - {name: population, key: population, type: integer}
+    mapping:
+      place: [city, town, village, hamlet, suburb, quarter, neighbourhood]
+    filters:
+      require:
+        name: [__any__]
+
+  places:
+    type: point
+    columns:
+      - {name: osm_id,     type: id}
+      - {name: geometry,   type: geometry}
+      - {name: place,      type: mapping_value}
+      - {name: name,       key: name,       type: string}
+      - {name: name_en,    key: "name:en",  type: string}
+      - {name: population, key: population, type: integer}
+    mapping:
+      place: [city, town, village, hamlet, suburb, quarter, neighbourhood]
+    filters:
+      require:
+        name: [__any__]
+
+  roads:
+    type: linestring
+    columns:
+      - {name: osm_id,   type: id}
+      - {name: geometry, type: geometry}
+      - {name: highway,  type: mapping_value}
+      - {name: name,     key: name,      type: string}
+      - {name: name_en,  key: "name:en", type: string}
+      - {name: old_name, key: old_name,  type: string}
+    mapping:
+      highway: [motorway, trunk, primary, secondary, tertiary, unclassified, residential,
+                living_street, pedestrian, service, road, track]
+    filters:
+      require:
+        name: [__any__]
+
+  buildings:
+    type: polygon
+    columns:
+      - {name: osm_id,      type: id}
+      - {name: geometry,    type: validated_geometry}
+      - {name: building,    type: mapping_value}
+      - {name: housenumber, key: "addr:housenumber", type: string}
+      - {name: street,      key: "addr:street",      type: string}
+      - {name: addr_place,  key: "addr:place",       type: string}
+      - {name: postcode,    key: "addr:postcode",    type: string}
+      - {name: levels,      key: "building:levels",  type: integer}
+    mapping:
+      building: [__any__]
+    filters:
+      require:
+        "addr:housenumber": [__any__]
+
+  addr_points:
+    type: point
+    columns:
+      - {name: osm_id,      type: id}
+      - {name: geometry,    type: geometry}
+      - {name: housenumber, key: "addr:housenumber", type: string}
+      - {name: street,      key: "addr:street",      type: string}
+      - {name: addr_place,  key: "addr:place",       type: string}
+      - {name: postcode,    key: "addr:postcode",    type: string}
+    mapping:
+      "addr:housenumber": [__any__]

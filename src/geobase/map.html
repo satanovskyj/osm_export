@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geobase</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; }
+  #map { position: absolute; inset: 0; }
+  #panel { position: absolute; z-index: 1000; top: 10px; right: 10px; width: 270px; max-height: calc(100vh - 40px);
+           overflow: auto; box-sizing: border-box; padding: 12px; background: #fff; border-radius: 8px;
+           box-shadow: 0 1px 6px #0005; }
+  #q, #key { width: 100%; box-sizing: border-box; padding: 6px; margin-bottom: 8px; font: inherit; }
+  #layers label { display: block; padding: 2px 0; }
+  #layers i { display: inline-block; width: 12px; height: 12px; margin: 0 6px -1px 2px; border-radius: 2px; }
+  #hits button { display: block; width: 100%; padding: 5px 0; border: 0; border-bottom: 1px solid #ddd;
+                 background: none; text-align: left; font: inherit; cursor: pointer; }
+  #status { margin-top: 8px; color: #555; }
+</style>
+<div id="map"></div>
+<div id="panel">
+  <input id="q" type="search" placeholder="Пошук: хрещятик 22" aria-label="Пошук">
+  <input id="key" type="password" placeholder="X-API-Key" aria-label="X-API-Key" hidden>
+  <div id="hits"></div>
+  <div id="layers"></div>
+  <div id="status" role="status"></div>
+</div>
+<script>
+const LEVELS = {
+  region: ["Області", "#555", 0, false],
+  district: ["Райони областей", "#8a5a00", 0, false],
+  city: ["Міста й села", "#c2185b", 0, false],
+  city_district: ["Райони міст", "#6a1b9a", 0, true],
+  microdistrict: ["Мікрорайони", "#1565c0", 0, true],
+  street: ["Вулиці", "#e65100", 15, true],
+  house: ["Будинки", "#2e7d32", 16, true],
+};
+const LIMIT = 1000;
+const $ = id => document.getElementById(id);
+const map = L.map("map", {preferCanvas: true}).setView([50.45, 30.52], 11);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  {maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"}).addTo(map);
+const groups = {};
+let found = null, generation = 0;
+
+async function api(path, params = {}) {
+  const r = await fetch(`/v1/${path}?` + new URLSearchParams(params), {headers: {"X-API-Key": $("key").value}});
+  $("key").hidden = r.status !== 401 && !$("key").value;
+  if (!r.ok) throw new Error(r.status === 401 ? "потрібен X-API-Key" : `помилка ${r.status}`);
+  return r.json();
+}
+
+function info(d) {
+  const el = document.createElement("div");
+  const line = (text, tag = "div") => el.appendChild(document.createElement(tag)).textContent = text;
+  line(d.label, "b");
+  line(`${d.type}:${d.id}`);
+  for (const [level, a] of Object.entries(d.ancestors || {})) line(`${level}: ${a.name}`);
+  if (d.aliases?.length) line(`старі назви: ${d.aliases.join(", ")}`);
+  if (d.geom_source === "derived") line("межа обчислена, не з OSM");
+  return el;
+}
+
+function shape(d, style) {
+  return L.geoJSON(d.geometry || {type: "Point", coordinates: [d.location.lon ?? d.location[0], d.location.lat ?? d.location[1]]}, {
+    style, pointToLayer: (_, p) => L.circleMarker(p, {radius: 4, ...style}),
+  }).bindPopup(() => info(d));
+}
+
+async function load() {
+  const mine = ++generation, notes = [];
+  const bbox = map.getBounds().toBBoxString();
+  await Promise.all(Object.entries(LEVELS).map(async ([type, [title, color, minZoom]]) => {
+    if (!$(`l-${type}`).checked) return groups[type].clearLayers();
+    if (map.getZoom() < minZoom) { notes.push(`${title}: наблизьте карту`); return groups[type].clearLayers(); }
+    try {
+      const docs = await api("within", {bbox, type, limit: LIMIT, geometry: true});
+      if (mine !== generation) return;
+      groups[type].clearLayers();
+      for (const d of docs) shape(d, {color, weight: type === "street" ? 4 : 2, fillOpacity: type === "house" ? .4 : .06,
+        dashArray: d.geom_source === "derived" ? "5 5" : null}).addTo(groups[type]);
+      notes.push(`${title}: ${docs.length}${docs.length === LIMIT ? " (не всі, наблизьте)" : ""}`);
+    } catch (e) { notes.push(`${title}: ${e.message}`); }
+  }));
+  if (mine === generation) $("status").replaceChildren(...notes.map(n => Object.assign(document.createElement("div"), {textContent: n})));
+}
+
+async function show(hit) {
+  const d = await api(`objects/${hit.type}/${hit.id}`);
+  found?.remove();
+  found = shape(d, {color: "#d50000", weight: 4, fillOpacity: .15}).addTo(map);
+  map.fitBounds(found.getBounds(), {maxZoom: 18});
+  found.openPopup();
+}
+
+async function search() {
+  const q = $("q").value.trim();
+  try {
+    const hits = q ? await api("search", {q, limit: 8}) : [];
+    if (q !== $("q").value.trim()) return;
+    $("hits").replaceChildren(...hits.map(h => {
+      const b = document.createElement("button");
+      b.textContent = `${h.label} (${h.type})`;
+      b.onclick = () => show(h);
+      return b;
+    }));
+  } catch (e) { $("status").textContent = e.message; }
+}
+
+for (const [type, [title, color, , on]] of Object.entries(LEVELS)) {
+  groups[type] = L.layerGroup().addTo(map);
+  const label = $("layers").appendChild(document.createElement("label"));
+  label.innerHTML = `<input type="checkbox" id="l-${type}" ${on ? "checked" : ""}><i style="background:${color}"></i>${title}`;
+  label.firstChild.onchange = load;
+}
+let timer;
+$("q").oninput = () => { clearTimeout(timer); timer = setTimeout(search, 250); };
+$("key").onchange = load;
+map.on("moveend", load);
+load();
+</script>
+</html>
